@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/cutterofstones/ops-compose-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/cutterofstones/ops-compose-lab/actions/workflows/ci.yml)
 
+**Why it matters:** rehearse the real ops loop — start a service, prove `/health` + `/metrics`, and know what you’d page on — before you trust a deploy.
+
 A **Docker Compose + observability** lab: tiny HTTP service with `/health` and Prometheus-style `/metrics`, Compose healthchecks, external synthetic verification, and sample alert rules.
 
 Portfolio piece for **run a service → prove it’s healthy → expose signals → know what you’d page on** — not a full monitoring product.
