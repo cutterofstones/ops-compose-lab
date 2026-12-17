@@ -114,4 +114,4 @@ On every push to `main`:
 
 ## Author
 
-cutterofstones — built for learning and job applications.
+cutterofstones
