@@ -38,6 +38,29 @@ This lab is **local HTTP on a loopback-mapped port**. Adding TLS would mean gene
 - **Docker Desktop** (Windows/Mac) or Docker Engine + Compose plugin (Linux)
 - **Python 3.10+** for the external checker / unit tests (stdlib only)
 
+### Windows: Docker Desktop
+
+1. Install [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/).
+2. Start it from the Start menu and wait until it says **Docker Desktop is running**.
+3. Open a **new** PowerShell window and confirm:
+
+```powershell
+docker version
+docker compose version
+```
+
+If `docker` is not recognized, Desktop isn’t installed, isn’t running, or PATH hasn’t refreshed — reboot or open a new terminal after install.
+
+### Windows: PowerShell execution policy
+
+`.ps1` scripts are often blocked by default. Allow them for **this window only** (same pattern as `ops-powershell-toolkit`):
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+```
+
+Choose **Y** if prompted. This does not permanently change machine policy.
+
 ## Test it
 
 ### Unit tests (no Docker)
@@ -49,11 +72,14 @@ python -m unittest discover -s tests -v
 
 ### Full stack — Windows (Docker Desktop + PowerShell)
 
-1. Start **Docker Desktop** and wait until it’s running.
+1. Start **Docker Desktop** and wait until it’s running (`docker version` works).
 2. In PowerShell:
 
 ```powershell
 cd $HOME\ops-compose-lab
+git pull
+
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 .\scripts\up.ps1
 .\scripts\check.ps1
@@ -63,6 +89,8 @@ echo $LASTEXITCODE
 ```
 
 **Expect:** `up` reaches `healthy`, `check` prints `OK` for `/health` with exit **0**.
+
+If `up.ps1` fails with “Docker was not found”, fix Docker Desktop first — the checker alone cannot start containers.
 
 ### Full stack — Mac / Linux / Git Bash
 
