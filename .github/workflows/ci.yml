@@ -26,7 +26,7 @@ jobs:
           python-version: "3.12"
       - name: Start compose stack
         run: bash ./scripts/up.sh
-      - name: Verify /health
+      - name: Verify /health and /metrics
         run: bash ./scripts/check.sh
       - name: Tear down
         if: always()

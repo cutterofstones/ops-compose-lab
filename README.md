@@ -2,83 +2,78 @@
 
 [![CI](https://github.com/cutterofstones/ops-compose-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/cutterofstones/ops-compose-lab/actions/workflows/ci.yml)
 
-A small **Docker Compose** lab that runs a tiny HTTP service with `/health`, waits for Compose healthchecks, then verifies the stack with an external checker (same idea as [`http-health-checker`](https://github.com/cutterofstones/http-health-checker)).
+A **Docker Compose + observability** lab: tiny HTTP service with `/health` and Prometheus-style `/metrics`, Compose healthchecks, external synthetic verification, and sample alert rules.
 
-This is the “platform shape” portfolio piece: **run a service → prove it’s healthy → tear it down** — not another standalone CLI.
+Portfolio piece for **run a service → prove it’s healthy → expose signals → know what you’d page on** — not a full monitoring product.
 
 ## When you’d use this
 
-| Situation | What to run |
-|-----------|-------------|
-| Locally rehearse “is the stack up?” before trusting a deploy | `scripts/up` → `scripts/check` → `scripts/down` |
-| CI gate: don’t merge if the service won’t become healthy | GitHub Actions `stack` job |
-| Show how synthetic HTTP checks attach to real containers | `tools/check_health.py` against `localhost:18080/health` |
+| Situation | What to run / open |
+|-----------|--------------------|
+| Locally rehearse “is the stack up?” | `scripts/up` → `scripts/check` → `scripts/down` |
+| CI gate: don’t merge if health/metrics break | GitHub Actions `stack` job |
+| Show metrics + alert thinking without standing up Prometheus | `observability/prometheus-rules.yml` + `/metrics` |
+| Synthetic checks attached to real containers | `tools/check_health.py` (health **and** metric names) |
 
 ## Architecture
 
 ```
-┌─────────────────────────────┐
-│  docker compose (web)       │
-│  Python /health on :8080    │
-│  Compose HEALTHCHECK        │
-│  published as localhost:18080
-└──────────────┬──────────────┘
-               │
-               ▼
-     tools/check_health.py
-     (exit 0/1 for humans + CI)
+┌──────────────────────────────────────┐
+│  docker compose (web)                │
+│  /health  (JSON readiness)           │
+│  /metrics (Prometheus text)          │
+│  Compose HEALTHCHECK on /health      │
+│  published as localhost:18080        │
+└──────────────────┬───────────────────┘
+                   │
+        ┌──────────┴──────────┐
+        ▼                     ▼
+ tools/check_health.py   observability/
+ (exit 0/1)              prometheus-rules.yml
+                         (lab alert expressions)
 ```
 
-### Why no TLS / cert-expiry here?
+### Why this deepens the portfolio
 
-This lab is **local HTTP on a loopback-mapped port**. Adding TLS would mean generating certs, trusting them on Windows/Linux runners, and fighting Docker hostname mismatch — noise for the learning goal. Cert work lives in [`cert-expiry-checker`](https://github.com/cutterofstones/cert-expiry-checker); this repo focuses on **compose + health verification**.
+Earlier repos show single checks. This one ties **containers + synthetic verification + metrics + alert intent** together — closer to how platform/SRE teams reason about a service.
+
+### Why no TLS / full Alertmanager here
+
+Local HTTP on a loopback-mapped port. TLS and a real Alertmanager stack add install noise (and Docker Desktop weight) without teaching the core habit. Cert expiry lives in [`cert-expiry-checker`](https://github.com/cutterofstones/cert-expiry-checker).
 
 ## Requirements
 
-- **Docker Desktop** (Windows/Mac) or Docker Engine + Compose plugin (Linux)
-- **Python 3.10+** for the external checker / unit tests (stdlib only)
+- **Docker Desktop** (Windows/Mac) or Docker Engine + Compose (Linux) — **only** for the full local stack
+- **Python 3.10+** for the checker / unit tests (stdlib only)
+- Full stack is already proven in **GitHub Actions** if you skip local Docker
 
-### Windows: Docker Desktop
+### Windows: Docker Desktop (optional)
 
-1. Install [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/).
-2. Start it from the Start menu and wait until it says **Docker Desktop is running**.
-3. Open a **new** PowerShell window and confirm:
-
-```powershell
-docker version
-docker compose version
-```
-
-If `docker` is not recognized, Desktop isn’t installed, isn’t running, or PATH hasn’t refreshed — reboot or open a new terminal after install.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) only if you want the local compose demo.
+2. Start it; confirm `docker version` in a **new** PowerShell.
 
 ### Windows: PowerShell execution policy
-
-`.ps1` scripts are often blocked by default. Allow them for **this window only** (same pattern as `ops-powershell-toolkit`):
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
-Choose **Y** if prompted. This does not permanently change machine policy.
-
 ## Test it
 
-### Unit tests (no Docker)
-
-```powershell
-cd $HOME\ops-compose-lab
-python -m unittest discover -s tests -v
-```
-
-### Full stack — Windows (Docker Desktop + PowerShell)
-
-1. Start **Docker Desktop** and wait until it’s running (`docker version` works).
-2. In PowerShell:
+### Unit tests (no Docker) — always available
 
 ```powershell
 cd $HOME\ops-compose-lab
 git pull
+python -m unittest discover -s tests -v
+```
 
+Expect: all tests `OK` (includes alert-rules file check).
+
+### Full stack — Windows (optional Docker Desktop)
+
+```powershell
+cd $HOME\ops-compose-lab
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 .\scripts\up.ps1
@@ -88,14 +83,11 @@ echo $LASTEXITCODE
 .\scripts\down.ps1
 ```
 
-**Expect:** `up` reaches `healthy`, `check` prints `OK` for `/health` with exit **0**.
-
-If `up.ps1` fails with “Docker was not found”, fix Docker Desktop first — the checker alone cannot start containers.
+**Expect:** healthy container; checker OK on `/health` **and** `/metrics` (metric names present); exit **0**.
 
 ### Full stack — Mac / Linux / Git Bash
 
 ```bash
-cd ops-compose-lab
 bash ./scripts/up.sh
 bash ./scripts/check.sh
 echo $?
@@ -104,22 +96,21 @@ bash ./scripts/down.sh
 
 ### CI
 
-On every push to `main`, GitHub Actions:
+On every push to `main`:
 
-1. Runs offline unit tests  
-2. `docker compose up` + wait healthy  
-3. Runs `check_health.py`  
-4. Tears the stack down (`if: always()`)
+1. Offline unit tests  
+2. `compose up` → wait healthy → verify health **+** metrics → tear down  
 
 ## What's inside
 
 | Path | Purpose |
 |------|---------|
-| `app/` | Tiny Python HTTP service + Dockerfile |
-| `docker-compose.yml` | Publish `:18080`, Compose healthcheck |
-| `tools/check_health.py` | External synthetic check (exit 0/1) |
+| `app/` | HTTP service: `/health`, `/metrics` |
+| `docker-compose.yml` | Port `18080`, Compose healthcheck |
+| `tools/check_health.py` | Synthetic check (health + metrics) |
+| `observability/prometheus-rules.yml` | Sample alert rules (lab docs) |
 | `scripts/*.ps1` / `*.sh` | up / check / down |
-| `tests/` | Offline checker tests |
+| `tests/` | Offline checker + rules presence tests |
 
 ## Author
 

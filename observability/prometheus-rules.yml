@@ -1,0 +1,33 @@
+# Lab sample alert rules (Prometheus rule file format).
+# Not deployed by this repo — document the signal → threshold → page habit.
+# Point a real Prometheus/Alertmanager at these only in a fuller lab.
+
+groups:
+  - name: ops-compose-lab
+    rules:
+      - alert: OpsComposeLabDown
+        expr: ops_compose_lab_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ops-compose-lab process metric is down"
+          description: "ops_compose_lab_up has been 0 for over 1 minute."
+
+      - alert: OpsComposeLabNotReady
+        expr: ops_compose_lab_ready == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "ops-compose-lab readiness is false"
+          description: "APP_READY/readiness gauge is 0 — /health would fail synthetic checks."
+
+      - alert: OpsComposeLabNoTraffic
+        expr: increase(ops_compose_lab_http_requests_total[10m]) == 0
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "No HTTP requests observed recently"
+          description: "Useful lab example of a quiet-service signal (tune before real paging)."
