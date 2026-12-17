@@ -114,4 +114,4 @@ On every push to `main`:
 
 ## Author
 
-Matthew Gray (`cutterofstones`) — built for learning and job applications.
+cutterofstones — built for learning and job applications.
